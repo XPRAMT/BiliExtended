@@ -8,7 +8,7 @@ An LSPosed module for the official Bilibili Android app (`tv.danmaku.bili`). It 
 
 **Measured result**: across 41 combinations of video format and speed (24–120 fps, 0.25x–10x, two devices) judged on whether every picture is shown at the rhythm it should have, 1 passes without Bili Extended and 39 pass with it installed; the other 2 are beyond the device decoder's hardware capability. [Scoring](#scoring) | [All 41 results](#test-results)
 
-- Supports Bilibili 9.13.0, 9.17.0, 9.18.0, 9.19.0 and 9.20.0; other versions get only part of the features, see "[Other Bilibili versions](#other-bilibili-versions)" below.
+- Supports Bilibili 9.13.0, 9.17.0, 9.18.0, 9.19.0, 9.20.0, 9.23.0 and 9.25.0; other versions get only part of the features, see "[Other Bilibili versions](#other-bilibili-versions)" below.
 - Needs a framework that loads modules of the modern Xposed API (libxposed **API 102**), for example LSPosed 2.2.x; Android 7.0 / API 24 or later; 64-bit ARM (`arm64-v8a`) devices only.
 - Root-cause analysis and fix guide for Bilibili's player engineers (in Chinese): [docs/bilibili-fix-guide.md](docs/bilibili-fix-guide.md); the mechanisms added beyond Media3 (phase lock, cadence lock and others) and their measured gains (in Chinese): [docs/beyond-media3.md](docs/beyond-media3.md).
 
@@ -26,8 +26,8 @@ Every setting is changed **inside Bilibili**, in the entry **Bili Extended**, wh
 | Smoothness | **Native-resolution output** (off by default; shown only on screens whose panel resolution is higher than the UI's) | The video goes to the display hardware at the panel's native resolution; the rest of the UI keeps its size. Meant for devices such as Sony's 4K phones, whose panel is 4K while the UI is drawn at 1080p: verified on the Xperia XZ Premium, where the video layer is output at 3840×2160 with it on (1920×1080 with it off). Needs `Surface external` or `Surface`; it has no effect with `Texture`. |
 | Speed | **High speeds (up to 10x)** | Lifts the playback core's speed limit and turns the full-screen speed menu into a vertical slider: 20 stops from 0.1x to 10x (0.1, 0.25, 0.33, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 3.5, 4.0, 5.0–10.0), applied when the finger lifts. At high speeds, high-frame-rate or 4K videos can exceed what the device can decode, and the picture falls behind. |
 | Speed | **Long-press speed** | 2–10x (in 0.5x steps); Bilibili's 3x when not changed. |
-| Info overlay | **fps overlay** (off by default) | Shows, over the video, `On \| Avg 120fps \| 1%Low 83fps \| Surface Ext`: Media3 Vsync state, average fps, 1% low and renderer. |
-| Info overlay | **Video / audio format** (off by default) | Shows, over the video, the video and audio formats actually being played (e.g. `HEVC \| Hi-Res 96KHz`). |
+| Info overlay | **fps overlay** (off by default) | Shows, over the video, `On \| Avg 120fps \| 1%Low 83fps \| Surface Ext`: Media3 Vsync state, average fps, 1% low and renderer. In a live room, which renders externally, only the average part (`Avg Xfps`) is shown. |
+| Info overlay | **Video / audio format** (off by default) | Shows, over the video or in a live room, the video and audio formats actually being played (e.g. `HEVC \| Hi-Res 96KHz`). |
 | Info overlay | **Position and font size** | Horizontal / vertical position of the overlay (one pair for landscape, one for portrait) and its font size. |
 | Audio | **Pick the best audio quality** (off by default) | When a video offers several audio tracks, picks the one with the highest bitrate. |
 | Page behaviour | **Open vertical Story videos in the normal video page** (off by default) | Videos that would open in the vertical short-video (Story) player open in the normal video page instead. |

@@ -301,12 +301,21 @@ final class PlaybackStreamOverlay {
         publish();
     }
 
+    // The live quality-result event that carries the source URL is gone after a hot reload, so
+    // the URL itself is kept in a handover field and the probe re-armed from it on re-attach.
+    private static volatile String liveSourceUrl;
+
+    static String liveSourceUrl() {
+        return liveSourceUrl;
+    }
+
     /** Starts a new measurement only when the selected encoded source changes. */
     static long beginAudioBitrateMeasurementForSource(String sourceUrl, String audioLabel) {
         if (sourceUrl == null || sourceUrl.trim().isEmpty()) {
             beginAudioBitrateMeasurement();
             return AUDIO_MEASUREMENT_STATE.generation();
         }
+        liveSourceUrl = sourceUrl;
         String sourceKey = Integer.toHexString(sourceUrl.hashCode());
         AudioBitrateMeasurementState.Started started =
                 AUDIO_MEASUREMENT_STATE.begin(sourceKey, false);
@@ -328,6 +337,7 @@ final class PlaybackStreamOverlay {
             cancelAudioBitrateMeasurement(audioLabel);
             return AUDIO_MEASUREMENT_STATE.generation();
         }
+        liveSourceUrl = sourceUrl;
         String sourceKey = Integer.toHexString(sourceUrl.hashCode());
         AudioBitrateMeasurementState.Started started =
                 AUDIO_MEASUREMENT_STATE.begin(sourceKey, true);
@@ -380,6 +390,16 @@ final class PlaybackStreamOverlay {
     /** Called from the main-process decoder-format receiver after MediaCodec.configure(). */
     static void updateActualDecoderMime(String mime) {
         confirmedDecoderVideoLabel = StreamCodecLabel.videoForDecoderMime(mime);
+        publish();
+    }
+
+    // The live room's IJK player never reaches the MediaCodec configure relay, so its video codec
+    // comes from IJK's own MediaInfo instead; the label is already mapped by StreamCodecLabel.
+    static void updateActualDecoderVideoLabel(String label) {
+        if (label == null || label.trim().isEmpty() || "UNKNOWN".equals(label)) {
+            return;
+        }
+        confirmedDecoderVideoLabel = label;
         publish();
     }
 

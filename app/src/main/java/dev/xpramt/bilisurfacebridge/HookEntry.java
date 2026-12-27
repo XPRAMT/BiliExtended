@@ -1245,7 +1245,17 @@ public final class HookEntry extends XposedModule {
         }
         DecoderFormatRelay.installMainProcessReceiver(activity);
         if (PlaybackActivityScope.isLiveRoomActivity(activityName)) {
-            PlaybackStreamOverlay.beginLiveAudioBitrateMeasurement();
+            String liveSource = PlaybackStreamOverlay.liveSourceUrl();
+            if (liveSource == null || liveSource.isEmpty()) {
+                PlaybackStreamOverlay.beginLiveAudioBitrateMeasurement();
+            } else {
+                // After a hot reload the quality-result event that carried the source URL is
+                // gone; re-arm the probe from the carried-over URL so the placeholder resolves.
+                Media3MinimalPlayerBridge.resumeLiveAudioBitrateMeasurement(liveSource);
+            }
+            // The live room's render layer never reaches the video-detail render factory, so the
+            // info overlay is attached from here instead; live mode shows only the format part.
+            PlaybackDebugOverlay.showForLiveRoom(activity);
         }
         PlaybackStreamOverlay.show(activity);
         logOnce("stream-activity-overlay:" + activityName,

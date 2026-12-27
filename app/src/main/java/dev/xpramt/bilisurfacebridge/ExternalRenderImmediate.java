@@ -178,6 +178,13 @@ final class ExternalRenderImmediate {
         return ++windowCount <= MAX_IMMEDIATE_PER_WINDOW;
     }
 
+    // The live room's frames reach the screen through this external-render path and its player
+    // never registers the IJK video-display callback, so this counter is the only fps source
+    // available there.
+    static long immediateFrameCount() {
+        return IMMEDIATE_FRAMES.get();
+    }
+
     private static void runNow(Xp.Param param) {
         // Both external renderers draw on arrival: the GL output phase is then set by the
         // native release scheduling instead of by whichever app VSync follows the arrival

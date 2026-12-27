@@ -31,6 +31,14 @@ final class PlaybackDebugOverlay {
     private static final int MINIMUM_INTERVAL_SAMPLES = 100;
     private static final long FRAME_INTERVAL_WINDOW_NANOS = 10_000_000_000L;
     private static final AtomicLong DISPLAYED_FRAMES = new AtomicLong();
+    private static final java.util.Set<String> REPORTED =
+            Collections.synchronizedSet(new java.util.HashSet<String>());
+
+    private static void logOnce(String key, String message) {
+        if (REPORTED.add(key)) {
+            android.util.Log.i("BiliExtended", message);
+        }
+    }
     private static final Map<Activity, PlaybackDebugOverlay> OVERLAYS =
             Collections.synchronizedMap(new WeakHashMap<Activity, PlaybackDebugOverlay>());
     private static final Object FRAME_TIMING_LOCK = new Object();
@@ -45,6 +53,10 @@ final class PlaybackDebugOverlay {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final OutlinedTextView label;
     private String renderer = "unknown";
+    // The live room's player never registers the IJK video-display callback, so its fps comes
+    // from the external-render counter instead and the line shows only "Avg Xfps" plus the
+    // stream format (user request, 2026-12-27).
+    private boolean liveRoom;
     private long previousFrameCount;
     private long previousSampleTime;
 
@@ -162,9 +174,17 @@ final class PlaybackDebugOverlay {
     private void renderText() {
         StringBuilder text = new StringBuilder();
         if (ModulePreferences.loadPlaybackDebugOverlayForHook()) {
-            text.append(ModulePreferences.loadMedia3FrameSyncForHook() ? "On" : "Off")
-                    .append(" | Avg ").append(Math.round(lastFps)).append("fps | 1%Low ")
-                    .append(callbackOnePercentLowText()).append(" | ").append(renderer);
+            if (liveRoom) {
+                // The live room has no 1%Low samples and no renderer name; only the average
+                // rate measured from the external-render counter is honest there.
+                if (lastFps > 0.5f) {
+                    text.append("Avg ").append(Math.round(lastFps)).append("fps");
+                }
+            } else {
+                text.append(ModulePreferences.loadMedia3FrameSyncForHook() ? "On" : "Off")
+                        .append(" | Avg ").append(Math.round(lastFps)).append("fps | 1%Low ")
+                        .append(callbackOnePercentLowText()).append(" | ").append(renderer);
+            }
         }
         String stream = PlaybackStreamOverlay.labelForDebugOverlay();
         if (!stream.isEmpty()) {
@@ -185,7 +205,9 @@ final class PlaybackDebugOverlay {
                 return;
             }
             long now = SystemClock.elapsedRealtime();
-            long frames = DISPLAYED_FRAMES.get();
+            long frames = liveRoom
+                    ? ExternalRenderImmediate.immediateFrameCount()
+                    : DISPLAYED_FRAMES.get();
             long elapsed = Math.max(1L, now - previousSampleTime);
             lastFps = (frames - previousFrameCount) * 1000.0f / elapsed;
             previousFrameCount = frames;
@@ -399,6 +421,18 @@ final class PlaybackDebugOverlay {
         overlay.reattachIfRemoved();
     }
 
+    // The live room's render layer never reaches the video-detail render factory that carries the
+    // renderer class, so the lifecycle path attaches the overlay here instead, in live mode.
+    static void showForLiveRoom(Activity activity) {
+        PlaybackDebugOverlay overlay = OVERLAYS.get(activity);
+        if (overlay == null) {
+            overlay = new PlaybackDebugOverlay(activity);
+            OVERLAYS.put(activity, overlay);
+        }
+        overlay.liveRoom = true;
+        overlay.reattachIfRemoved();
+    }
+
     static Object frameCallback(Class<?> callbackClass, Object delegate) {
         return Proxy.newProxyInstance(callbackClass.getClassLoader(), new Class<?>[]{callbackClass},
                 new FrameCallbackProxy(delegate,
@@ -417,6 +451,12 @@ final class PlaybackDebugOverlay {
         @Override
         public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
             if ("onVideoDisplay".equals(method.getName())) {
+                // The live room shares IjkMediaPlayer; whether its player registers this
+                // callback decides if fps can be shown there at all.
+                logOnce("video-display-callback:" + (delegate == null ? "null"
+                                : delegate.getClass().getName()),
+                        "IJK video-display callback fired delegate="
+                                + (delegate == null ? "null" : delegate.getClass().getName()));
                 RenderCadenceProbe.DisplayScope scope =
                         renderCadenceProbeEnabled
                                 ? RenderCadenceProbe.beginDisplayCallback() : null;

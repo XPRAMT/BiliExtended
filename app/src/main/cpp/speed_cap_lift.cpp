@@ -38,7 +38,11 @@ constexpr uint32_t kLdrImm12Bits = 0x003ffc00;
 constexpr std::array<uint32_t, 8> kCallerPrologueMask = {
         0xffffffffU, 0xffffffffU, 0xffffffffU, 0xffffffffU,
         0xffffffffU, 0xffffffffU, ~kLdrImm12Bits, 0xffffffffU};
-constexpr Elf64_Xword kTargetSize = 1052;
+// GetAICenterOutput body sizes per Bilibili version: 1052 on 9.20.0 and 9.23.0 (measured),
+// 1020 on 9.25.0 (frame shrank 320→304 bytes; the variadic spill prologue x3-x7 / q0-q7 and
+// the `cbz x1` guard are byte-identical apart from the frame offsets, checked 2026-12-28 on
+// both APKs).  Any other size means the function changed shape and nothing is installed.
+constexpr std::array<Elf64_Xword, 2> kTargetSizes = {1052, 1020};
 constexpr float kMinLimit = 1.0f;
 constexpr float kMaxLimit = 10.0f;
 
@@ -301,9 +305,16 @@ std::string installSpeedCapLift(float limit) {
     if (target == nullptr) {
         return "speed cap lift skipped: GetAICenterOutput not exported by libijkffext.so";
     }
-    if (target->st_size != kTargetSize) {
+    bool targetSizeKnown = false;
+    for (Elf64_Xword known : kTargetSizes) {
+        if (target->st_size == known) {
+            targetSizeKnown = true;
+            break;
+        }
+    }
+    if (!targetSizeKnown) {
         return "speed cap lift skipped: GetAICenterOutput size="
-                + std::to_string(target->st_size) + " expected=" + std::to_string(kTargetSize);
+                + std::to_string(target->st_size) + " expected one of 1052/1020";
     }
     const uintptr_t targetAddress = state.ffext.base + target->st_value;
     if (state.player.symbols == nullptr || state.player.strings == nullptr

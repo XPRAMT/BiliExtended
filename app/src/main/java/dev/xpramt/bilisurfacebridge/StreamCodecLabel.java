@@ -21,6 +21,25 @@ final class StreamCodecLabel {
         return "UNKNOWN";
     }
 
+    // IJK reports the container codec name on the video stream (mCodecName), which is what the
+    // live room exposes; the platform decoder MIME path above only covers Media3-configured codecs.
+    static String videoForCodecName(String codec) {
+        String normalized = codec == null ? "" : codec.trim().toLowerCase(java.util.Locale.US);
+        if ("hevc".equals(normalized) || "h265".equals(normalized)) {
+            return "HEVC";
+        }
+        if ("avc".equals(normalized) || "h264".equals(normalized)) {
+            return "AVC";
+        }
+        if ("av01".equals(normalized) || "av1".equals(normalized)) {
+            return "AV1";
+        }
+        if ("vvc".equals(normalized) || "h266".equals(normalized)) {
+            return "VVC";
+        }
+        return "UNKNOWN";
+    }
+
     /** Maps the MIME accepted by the actual platform decoder, not a DASH manifest declaration. */
     static String videoForDecoderMime(String mime) {
         if ("video/avc".equals(mime)) {

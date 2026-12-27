@@ -286,6 +286,16 @@ final class Media3MinimalPlayerBridge {
         }
     }
 
+    // Re-arms the live audio bitrate probe from a carried-over source URL after a hot reload,
+    // when the quality-result event that originally supplied it is already gone.
+    static void resumeLiveAudioBitrateMeasurement(String sourceUrl) {
+        if (sourceUrl == null || sourceUrl.trim().isEmpty()) {
+            return;
+        }
+        PlaybackStreamOverlay.beginLiveAudioBitrateMeasurementForSource(sourceUrl);
+        probeLiveAudioBitrateOnce(sourceUrl);
+    }
+
     private static void reportLiveQualityResult(Xp.Param param) {
         try {
             Object result = param.getResult();
@@ -674,6 +684,10 @@ final class Media3MinimalPlayerBridge {
                 return;
             }
             Object info = mediaInfo;
+            // Video first and independently: the live room's IJK player exposes its codec here but
+            // never reaches the MediaCodec configure relay, and its audio decoder may report
+            // UNKNOWN, so a failed audio read must not swallow the video label.
+            publishVideoDecoderLabel(info);
             if (ModulePreferences.loadAutoSelectBestAudioForHook()) {
                 selectHighestNativeAudioStream(player, info);
             }
@@ -698,6 +712,32 @@ final class Media3MinimalPlayerBridge {
         } catch (Throwable throwable) {
             logOnce("actual-audio-decoder-error",
                     "IJK native audio decoder metadata unavailable=" + describe(throwable));
+        }
+    }
+
+    // IJK's MediaInfo carries the video decoder name and the active video stream's container codec
+    // name; the latter is the reliable source for the live room, whose decoder never reaches the
+    // MediaCodec configure relay.
+    private static void publishVideoDecoderLabel(Object mediaInfo) {
+        try {
+            Object meta = findField(mediaInfo.getClass(), "mMeta").get(mediaInfo);
+            String codecName = "";
+            if (meta != null) {
+                Object videoStream = findField(meta.getClass(), "mVideoStream").get(meta);
+                if (videoStream != null) {
+                    codecName = fieldString(videoStream, "mCodecName");
+                }
+            }
+            String label = StreamCodecLabel.videoForCodecName(codecName);
+            if ("UNKNOWN".equals(label)) {
+                return;
+            }
+            PlaybackStreamOverlay.updateActualDecoderVideoLabel(label);
+            logOnce("actual-video-decoder:" + codecName + ':' + label,
+                    "observed IJK video stream codec=" + codecName + " label=" + label);
+        } catch (Throwable throwable) {
+            logOnce("actual-video-decoder-error",
+                    "IJK native video decoder metadata unavailable=" + describe(throwable));
         }
     }
 
@@ -1000,6 +1040,16 @@ final class Media3MinimalPlayerBridge {
                             callback = param.args[0];
                         }
                         state.videoDisplayCallback = callback;
+                        // The live room shares IjkMediaPlayer; whether it registers this
+                        // callback decides if fps can be shown there at all.
+                        logOnce("video-display-callback-registered:"
+                                        + param.thisObject.getClass().getName() + ':'
+                                        + (callback == null ? "null"
+                                                : callback.getClass().getName()),
+                                "IJK video-display callback registered player="
+                                        + param.thisObject.getClass().getName() + " delegate="
+                                        + (callback == null ? "null"
+                                                : callback.getClass().getName()));
                     }
                 });
                 hooked++;
